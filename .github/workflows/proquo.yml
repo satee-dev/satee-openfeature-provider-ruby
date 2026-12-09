@@ -1,7 +1,7 @@
 name: ProQuo
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -16,7 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
-      - uses: bolshakov/proquo@640de19160fa8420e04736ab9fbec2adbac2c9e3 # v2.2.3
+      - uses: bolshakov/proquo@a0ebcffa2581ebf3cca8c891ab69714b17f11172 # v2.3.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
