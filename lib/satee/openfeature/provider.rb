@@ -98,7 +98,7 @@ module Satee
       def build_poller
         Poller.new(
           transport: @transport.new(
-            URI::HTTPS.build(host: HOST, path: "/v2/#{@sdk_key.path_id}/flags.json"),
+            URI::HTTPS.build(host: HOST, path: "/v3/#{@sdk_key.path_id}/flags.json"),
             user_agent: "satee-openfeature-ruby/#{VERSION}"
           ),
           clock: @clock,
@@ -126,19 +126,24 @@ module Satee
           return error(default_value, ErrorCode::TYPE_MISMATCH, "Flag #{flag_key.inspect} is a boolean, not #{type}")
         end
 
-        share = flag.share
-        return ResolutionDetails.new(value: flag.value, variant: flag.variant, reason: Reason::STATIC) unless share
+        return ResolutionDetails.new(value: flag.value, variant: flag.variant, reason: Reason::STATIC) if flag.plain?
 
-        roll_out(flag_key, share, evaluation_context&.targeting_key)
+        target(flag_key, flag, evaluation_context || ::OpenFeature::SDK::EvaluationContext.new)
       end
 
-      # A caller without a usable key gets off, not an error: an error code would make the SDK serve the caller's
-      # default, which would switch the rollout on for every keyless caller that passes true.
-      def roll_out(flag_key, share, targeting_key)
-        key = TargetingKey.utf8(targeting_key)
-        return ResolutionDetails.new(value: false, variant: "off", reason: Reason::DEFAULT) unless key
+      # A caller no rule matches and no rollout can place gets off, not an error: an error code would make the SDK serve
+      # the caller's default, which would switch the flag on for every such caller that passes true.
+      def target(flag_key, flag, context)
+        return targeted(true) if flag.rules.any? { |rule| rule.matches?(context) }
 
-        on = Bucket.of(flag_key, key) < share
+        share = flag.share
+        key = ContextString.utf8(context.targeting_key) if share
+        return ResolutionDetails.new(value: false, variant: "off", reason: Reason::DEFAULT) unless share && key
+
+        targeted(Bucket.of(flag_key, key) < share)
+      end
+
+      def targeted(on)
         ResolutionDetails.new(value: on, variant: on ? "on" : "off", reason: Reason::TARGETING_MATCH)
       end
 

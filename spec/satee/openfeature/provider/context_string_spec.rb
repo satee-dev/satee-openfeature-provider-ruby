@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-RSpec.describe Satee::OpenFeature::Provider::TargetingKey do
-  it "keeps a UTF-8 key as it is" do
+RSpec.describe Satee::OpenFeature::Provider::ContextString do
+  it "keeps a UTF-8 string as it is" do
     expect(described_class.utf8("ключ")).to eq("ключ")
   end
 

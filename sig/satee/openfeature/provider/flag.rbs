@@ -5,10 +5,13 @@ module Satee
         attr_reader enabled: bool
         attr_reader variant: String
         attr_reader share: Integer?
+        attr_reader rules: Array[Rule]
 
-        def self.new: (enabled: bool, variant: String, ?share: Integer?) -> instance
+        def self.new: (enabled: bool, variant: String, ?share: Integer?, ?rules: Array[Rule]) -> instance
 
-        def initialize: (enabled: bool, variant: String, ?share: Integer?) -> void
+        def initialize: (enabled: bool, variant: String, ?share: Integer?, ?rules: Array[Rule]) -> void
+
+        def plain?: () -> bool
 
         def value: () -> bool
       end

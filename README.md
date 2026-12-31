@@ -58,9 +58,14 @@ the key, the path ID or the flag file URL; a line names the key only by its last
 
 Every Satee flag is boolean. Reading a flag is a lookup in memory. Once flags have loaded:
 
-- A flag that is not rolled out returns the value of its default variant, `on` (`true`) or `off` (`false`), with the reason `STATIC`.
-- A flag rolled out to a share of users returns `on` or `off` by the targeting key you pass, with the reason
-  `TARGETING_MATCH`, or `off` with the reason `DEFAULT` without one. See [Percentage rollouts](#percentage-rollouts).
+- A flag with neither a rollout nor targeting rules returns the value of its default variant, `on` (`true`) or `off`
+  (`false`), with the reason `STATIC`.
+- A flag rolled out to a share of users, without targeting rules, returns `on` or `off` by the targeting key you
+  pass, with the reason `TARGETING_MATCH`, or `off` with the reason `DEFAULT` without one. See
+  [Percentage rollouts](#percentage-rollouts).
+- A flag with targeting rules returns `on` with the reason `TARGETING_MATCH` when a rule matches the attributes you
+  pass. When none does, it answers from its rollout if it has one, and is otherwise `off` with the reason `DEFAULT`.
+  See [Targeting](#targeting).
 - A flag that is not held returns the default you passed, with the error code `FLAG_NOT_FOUND`.
 - A disabled flag returns the default you passed, with the reason `DISABLED` and no error code.
 - Reading an enabled flag with a getter other than `fetch_boolean_value` or `fetch_boolean_details` returns the default
@@ -81,8 +86,8 @@ flags.fetch_boolean_value(flag_key: "new-checkout", default_value: false, evalua
 The provider hashes the flag key together with the targeting key into one of 100 buckets, and the flag is on for the
 keys whose bucket is below the share. It works this out in memory, with no request. So:
 
-- It is sticky. The same targeting key always gets the same answer for a flag, in every process, and in every Satee
-  provider, whatever its language.
+- It is sticky. The same targeting key always gets the same answer from a flag's rollout, in every process, and in
+  every Satee provider, whatever its language.
 - Raising the share keeps every user who already had the flag on and adds more. Lowering it only turns users off.
 - Each flag buckets on its own. Two flags at 10% are on for two different sets of users, not the same 10%.
 - A rollout is close to N%, not exactly N%. Each key lands in a bucket by its hash, so of 10,000 users at 10%, about
@@ -120,11 +125,54 @@ class ApplicationController < ActionController::Base
 end
 ```
 
-### Older releases
+For a flag with [targeting](#targeting) rules, add the attributes the rules use to this context.
 
-The provider reads the `/v2/` flag file, which carries rollouts. Older releases read the `/v1/` file, which Satee
-still publishes. They keep working, but they see a rolled-out flag as off for everyone. Upgrade every app that reads
-a rolled-out flag.
+## Targeting
+
+A flag file can hold targeting rules, which turn a flag on for the users whose attribute matches, before any rollout
+applies to everyone else. Pass the attributes your rules use in the evaluation context, next to the targeting key:
+
+```ruby
+context = OpenFeature::SDK::EvaluationContext.new(
+  targeting_key: user.id.to_s,
+  plan: user.plan,                 # "pro"
+  groups: user.groups.pluck(:name) # ["beta", "staff"]
+)
+flags.fetch_boolean_value(flag_key: "new-checkout", default_value: false, evaluation_context: context)
+```
+
+A rule names one attribute and a list of values, and matches in one of two ways:
+
+- **is one of** matches when the attribute is a string equal to one of the values, such as a `plan` that is `pro` or
+  `team`.
+- **contains** matches when the attribute is an array with at least one of the values in it, such as `groups` with
+  `beta` or `tags` with `early-access`. A single string counts as an array of one.
+
+The flag is on when any of its rules matches. The rules are matched in memory: no attribute leaves your app.
+
+Values are compared as exact strings. `pro` doesn't match `Pro`, and `beta` doesn't match `beta-testers`. As with the
+targeting key, a string in another encoding is compared by its text. Only strings are compared: the attribute itself
+or, for **contains**, the entries of an array. A number or a symbol never matches, so pass it, such as a numeric ID,
+with `to_s`. Pass a `Set` with `to_a`. An attribute that is missing or of another type is not an error: its rule just
+doesn't match.
+
+In a rule, `targetingKey` names the targeting key. Attribute names are case-sensitive.
+
+A rule on an attribute matches without a targeting key too. When no rule matches, a flag that also has a rollout
+answers as [Percentage rollouts](#percentage-rollouts) says, so without a targeting key it is off. Adding
+rules doesn't change which of the other users the rollout turns the flag on for.
+
+## Older releases
+
+This version reads the `/v3/` flag file, which carries targeting rules and rollouts. Satee still publishes the files
+older releases read, and they keep working, but they don't see the rules:
+
+| Release          | Reads  | A flag with targeting rules                            | A rolled-out flag |
+| ---------------- | ------ | ------------------------------------------------------ | ----------------- |
+| 0.3              | `/v2/` | rolled out to the same share, or off without a rollout | rolled out        |
+| 0.2 and earlier  | `/v1/` | off for everyone                                       | off for everyone  |
+
+Upgrade every app that reads a flag with targeting rules, and every app on 0.2 or earlier that reads a rolled-out flag.
 
 ## Polling and changes
 
@@ -141,7 +189,8 @@ OpenFeature::SDK.add_handler(OpenFeature::SDK::ProviderEvent::PROVIDER_CONFIGURA
 ```
 
 A key counts as changed when it was added or removed, was enabled or disabled, or is enabled and its default variant
-changed, its rollout share changed, or it was rolled out or its rollout ended.
+changed, its rollout share changed, it was rolled out or its rollout ended, or its targeting rules changed, were added
+or were removed.
 
 ## When Satee is down
 

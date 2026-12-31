@@ -2,11 +2,19 @@ module Satee
   module OpenFeature
     class Provider
       class Rule < Data
+        TARGETING_KEY: String
+
         attr_reader kind: :one_of | :contains
         attr_reader attribute: String
         attr_reader values: Set[String]
 
         def self.new: (kind: :one_of | :contains, attribute: String, values: Set[String]) -> instance
+
+        def matches?: (::OpenFeature::SDK::EvaluationContext context) -> bool
+
+        private
+
+        def value?: (untyped entry) -> bool
       end
     end
   end

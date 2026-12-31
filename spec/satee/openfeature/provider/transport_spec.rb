@@ -44,6 +44,17 @@ RSpec.describe Satee::OpenFeature::Provider::Transport do
     expect(result).to have_attributes(status: 304, body: "")
   end
 
+  it "gives and sends a weak ETag unchanged" do
+    server.answer(200, {"ETag" => 'W/"r42"'}, "{}")
+    get
+    etag = result.etag
+    server.answer(304, {"ETag" => etag})
+    get(etag:)
+
+    server.next_request
+    expect(server.next_request.headers).to include("if-none-match" => 'W/"r42"')
+  end
+
   context "with an unwanted ETag" do
     it "answers a 200 that carries it without reading the body, and closes the connection" do
       server.announce_body(100, {"ETag" => '"broken"'})
@@ -66,6 +77,13 @@ RSpec.describe Satee::OpenFeature::Provider::Transport do
       get(unwanted_etag: '"broken"')
 
       expect(result).to eq(described_class::Response.new(status: 200, etag: '"r43"', body: "{}", retry_after: nil))
+    end
+
+    it "reads a 200 whose ETag differs only in being weak" do
+      server.answer(200, {"ETag" => 'W/"broken"'}, "{}")
+      get(unwanted_etag: '"broken"')
+
+      expect(result).to have_attributes(status: 200, etag: 'W/"broken"')
     end
 
     it "reads a response of another status that carries it" do

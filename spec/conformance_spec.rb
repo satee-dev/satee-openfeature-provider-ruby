@@ -63,6 +63,8 @@ RSpec.describe "Satee provider conformance suite" do
     rollout = ConformanceSteps.read("vectors/rollout.json")
     rollout_vectors = rollout.fetch("flags").to_h { |entry| [entry.fetch("flag"), entry.fetch("vectors")] }
     many_keys = ConformanceSteps.read("vectors/rollout-10000.json")
+    targeting_vectors = ConformanceSteps.read("vectors/targeting.json").fetch("flags")
+      .to_h { |entry| [entry.values_at("fixture", "flag"), entry.fetch("vectors")] }
 
     def boolean_details(flag, default_value, targeting_key: :none)
       evaluation_context = (targeting_key == :none) ? OpenFeature::SDK::EvaluationContext.new : OpenFeature::SDK::EvaluationContext.new(targeting_key:)
@@ -82,6 +84,18 @@ RSpec.describe "Satee provider conformance suite" do
         mismatches << "#{file} #{flag} #{context.fetch("id")}: #{actual}" unless actual == expected
       end
       expect(mismatches).to be_empty, "at #{share}%, expected these to evaluate as listed:\n#{mismatches.join("\n")}"
+    end
+
+    def expect_targeting(file, flag, vectors)
+      mismatches = vectors.filter_map do |vector|
+        context = vector.fetch("context")
+        expected = vector.fetch("expect").transform_keys(&:to_sym).merge(error_code: nil)
+        details = client.fetch_boolean_details(flag_key: flag, default_value: !expected.fetch(:value),
+          evaluation_context: evaluation_context(context.except("targetingKey"), **targeting_key_of(context)))
+        actual = expected.keys.to_h { |name| [name, details.public_send(name)] }
+        "#{file} #{flag} #{vector.fetch("id")}: #{actual}" unless actual == expected
+      end
+      expect(mismatches).to be_empty, "expected these to evaluate as listed:\n#{mismatches.join("\n")}"
     end
 
     def load_fixture(base, file)
@@ -114,6 +128,10 @@ RSpec.describe "Satee provider conformance suite" do
               expect(rollout.fetch("keyless") - keyless).to be_empty, "skipped keyless contexts the harness cannot pass"
               expect(vectors.map(&:last)).to all(be_a(String)), "a vector has no expectation at #{share}%"
               expect_rollout(file, flag, share, vectors, keyless)
+            elsif evaluation.key?("targeted")
+              vectors = targeting_vectors.fetch([file, flag])
+              expect(vectors.select { |vector| ConformanceSteps.missing(vector["requires"]).any? }).to be_empty, "skipped targeting vectors the harness cannot pass"
+              expect_targeting(file, flag, vectors)
             elsif evaluation.fetch("reason") == "DISABLED"
               [true, false].each do |default_value|
                 expect(boolean_details(flag, default_value))

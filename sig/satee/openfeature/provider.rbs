@@ -51,7 +51,9 @@ module Satee
 
       def resolve: (String flag_key, untyped default_value, Symbol type, ?::OpenFeature::SDK::EvaluationContext? evaluation_context) -> ::OpenFeature::SDK::Provider::ResolutionDetails
 
-      def roll_out: (String flag_key, Integer share, untyped targeting_key) -> ::OpenFeature::SDK::Provider::ResolutionDetails
+      def target: (String flag_key, Flag flag, ::OpenFeature::SDK::EvaluationContext context) -> ::OpenFeature::SDK::Provider::ResolutionDetails
+
+      def targeted: (bool on) -> ::OpenFeature::SDK::Provider::ResolutionDetails
 
       def error: (untyped default_value, String code, String message) -> ::OpenFeature::SDK::Provider::ResolutionDetails
     end
