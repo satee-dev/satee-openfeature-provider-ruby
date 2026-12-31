@@ -1,7 +1,7 @@
 module Satee
   module OpenFeature
     class Provider
-      module TargetingKey
+      module ContextString
         def self.utf8: (untyped value) -> String?
       end
     end

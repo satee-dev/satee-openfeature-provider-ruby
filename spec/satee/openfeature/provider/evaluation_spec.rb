@@ -139,6 +139,70 @@ RSpec.describe Satee::OpenFeature::Provider, "evaluation" do
     end
   end
 
+  describe "a targeted flag" do
+    def one_of(attribute, *values)
+      {"in" => [{"var" => attribute}, values]}
+    end
+
+    def contains(attribute, *values)
+      {"some" => [{"merge" => [{"var" => attribute}]}, {"or" => values.map { |value| {"===" => [{"var" => ""}, value]} }}]}
+    end
+
+    def targeted(condition, state: "ENABLED")
+      flag("off", state:).merge("targeting" => {"if" => [condition, "on", nil]})
+    end
+
+    def details(default_value: false, **context)
+      client.fetch_boolean_details(flag_key: "targeted", default_value:,
+        evaluation_context: OpenFeature::SDK::EvaluationContext.new(**context))
+    end
+
+    on = {value: true, variant: "on", reason: "TARGETING_MATCH", error_code: nil}
+    off = {value: false, variant: "off", reason: "DEFAULT", error_code: nil}
+
+    it "is off with the reason DEFAULT and no error without an evaluation context, whatever the caller's default" do
+      hold("targeted" => targeted(one_of("plan", "pro")))
+
+      expect(client.fetch_boolean_details(flag_key: "targeted", default_value: true)).to have_attributes(off)
+    end
+
+    it "matches an attribute set on the client's own context" do
+      hold("targeted" => targeted(one_of("plan", "pro")))
+      client = api.build_client(evaluation_context: OpenFeature::SDK::EvaluationContext.new(plan: "pro"))
+
+      expect(client.fetch_boolean_details(flag_key: "targeted", default_value: false)).to have_attributes(on)
+    end
+
+    it "matches text held in another encoding, in a string or a list" do
+      hold("targeted" => targeted(contains("city", "Málaga")))
+
+      expect(details(city: "Málaga".encode(Encoding::ISO_8859_1))).to have_attributes(on)
+      expect(details(city: ["Málaga".encode(Encoding::UTF_16LE)])).to have_attributes(on)
+      expect(details(city: ["Málaga".b])).to have_attributes(on)
+    end
+
+    {
+      "a symbol" => :pro,
+      "a Set" => Set["pro"],
+      "a string that is not valid text" => "pro\xff",
+      "a string in an encoding Ruby cannot convert" => "pro".dup.force_encoding(Encoding::UTF_7),
+      "an object without any methods" => BasicObject.new,
+      "a list of such values" => [:pro, Set["pro"], "pro\xff", BasicObject.new, ["pro"], nil]
+    }.each do |description, value|
+      it "does not match #{description}, and gives no error" do
+        hold("targeted" => targeted(contains("plan", "pro")))
+
+        expect(details(default_value: true, plan: value)).to have_attributes(off)
+      end
+    end
+
+    it "serves the caller's default with the reason DISABLED when disabled, even when a rule matches" do
+      hold("targeted" => targeted(one_of("plan", "pro"), state: "DISABLED"))
+
+      expect(details(plan: "pro")).to have_attributes(value: false, variant: nil, reason: "DISABLED", error_code: nil)
+    end
+  end
+
   it "serves the newly held flags after they are replaced" do
     hold("new-checkout" => flag("off"))
     hold({"new-checkout" => flag("on")}, 2)

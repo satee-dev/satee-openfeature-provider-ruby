@@ -144,9 +144,9 @@ RSpec.describe Satee::OpenFeature::Provider::FlagFile do
       expect(parse(valid).flags.fetch("beta-banner").share).to be_nil
     end
 
-    targeting_reason = 'flag "beta-banner" has targeting other than a rollout to a share of users'
+    targeting_reason = 'flag "beta-banner" has targeting other than rules or a rollout to a share of users'
     {
-      "another JSON Logic operator" => {"if" => [true, "on", "off"]},
+      "another JSON Logic operator" => {"==" => [{"var" => "plan"}, "pro"]},
       "empty targeting" => {},
       "null targeting" => nil,
       "an extra key next to fractional" => {"fractional" => [["on", 10], ["off", 90]], "if" => []},
@@ -183,6 +183,35 @@ RSpec.describe Satee::OpenFeature::Provider::FlagFile do
         .sub('"fractional":', '"fractional":[],"fractional":')
 
       refuse(json, "the file is not valid JSON or repeats a member name")
+    end
+  end
+
+  describe "a targeted flag" do
+    def targeted(last: nil, values: %w[pro team])
+      flag.merge("targeting" => {"if" => [{"in" => [{"var" => "plan"}, values]}, "on", last]})
+    end
+
+    let(:refused) { 'flag "beta-banner" has targeting other than rules or a rollout to a share of users' }
+
+    it "reads its rules, and no share when everyone else is off" do
+      read = parse(with_flag(targeted)).flags.fetch("beta-banner")
+
+      expect(read).to have_attributes(share: nil, rules: [have_attributes(kind: :one_of, attribute: "plan", values: Set["pro", "team"])])
+    end
+
+    it "reads the share of the rollout everyone else gets" do
+      read = parse(with_flag(targeted(last: {"fractional" => [["on", 10], ["off", 90]]}))).flags.fetch("beta-banner")
+
+      expect(read).to have_attributes(share: 10, rules: [have_attributes(attribute: "plan")])
+    end
+
+    it "refuses the whole file for rules on a disabled flag that it could not evaluate" do
+      refuse(JSON.generate(with_flag(targeted(values: []).merge("state" => "DISABLED"))), refused)
+    end
+
+    it "refuses the whole file for rules on a flag whose default variant is on" do
+      refuse(JSON.generate(with_flag(targeted.merge("defaultVariant" => "on"))),
+        'flag "beta-banner" has targeting but a defaultVariant other than "off"')
     end
   end
 
