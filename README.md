@@ -311,7 +311,7 @@ Ruby 3.4 or later, the versions `openfeature-sdk` supports.
 
 ## Development
 
-CI runs these commands on Ruby 3.4 and 4.0. Run them the same way before opening a pull request:
+CI runs these commands on Ruby 3.4, 4.0 and 4.1. Run them the same way before opening a pull request:
 
 ```sh
 git submodule update --init
