@@ -1,0 +1,31 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class Targeting < Data
+        ATTRIBUTE: Regexp
+        ENTRY: Hash[String, String]
+
+        attr_reader rules: Array[Rule]
+        attr_reader share: Integer?
+
+        def self.parse: (untyped targeting) -> Targeting?
+
+        private
+
+        def self.new: (rules: Array[Rule], share: Integer?) -> instance
+
+        def self.parse_share: (untyped rollout) -> Integer?
+
+        def self.parse_rule: (untyped condition) -> Rule?
+
+        def self.parse_contains: (untyped list, untyped any) -> Rule?
+
+        def self.compared_value: (untyped comparison) -> untyped
+
+        def self.build_rule: (:one_of | :contains kind, untyped variable, untyped values) -> Rule?
+
+        def self.operand: (untyped object, String operator) -> untyped
+      end
+    end
+  end
+end

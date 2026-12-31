@@ -1,0 +1,13 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class Rule < Data
+        attr_reader kind: :one_of | :contains
+        attr_reader attribute: String
+        attr_reader values: Set[String]
+
+        def self.new: (kind: :one_of | :contains, attribute: String, values: Set[String]) -> instance
+      end
+    end
+  end
+end
